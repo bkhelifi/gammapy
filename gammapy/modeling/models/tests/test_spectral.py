@@ -1,6 +1,7 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 import operator
 import logging
+import warnings
 import pytest
 import numpy as np
 from numpy.testing import assert_allclose
@@ -32,6 +33,7 @@ from gammapy.modeling.models import (
     PowerLawSpectralModel,
     SkyModel,
     SmoothBrokenPowerLawSpectralModel,
+    SuperExpCutoffPowerLaw3FGLSpectralModel,
     SuperExpCutoffPowerLaw4FGLDR3SpectralModel,
     SuperExpCutoffPowerLaw4FGLSpectralModel,
     TemplateNDSpectralModel,
@@ -1309,16 +1311,39 @@ def test_energy_flux_error_exp_cutoff_power_law():
     assert_allclose(eflux_errp.value / 1e-12, 2.052225, rtol=7e-1)
 
 
-def test_negative_cutoff_exp_cutoff_power_law(caplog):
-    model = ExpCutoffPowerLawSpectralModel(lambda_=-0.1 * u.Unit("TeV-1"), alpha=0.5)
-    with caplog.at_level(logging.WARNING):
+@pytest.mark.parametrize(
+    "model, name",
+    [
+        (
+            ExpCutoffPowerLawSpectralModel(lambda_="-0.1 TeV-1", alpha=0.5),
+            "lambda_",
+        ),
+        (
+            ExpCutoffPowerLawNormSpectralModel(lambda_="-0.1 TeV-1", alpha=0.5),
+            "lambda_",
+        ),
+        (SuperExpCutoffPowerLaw3FGLSpectralModel(ecut="-10 TeV", index_2=0.5), "ecut"),
+    ],
+)
+def test_negative_cutoff(model, name):
+    with pytest.warns(UserWarning, match=f"Negative `{name}` with non-integer"):
         value = model(1 * u.TeV)
-    print(caplog.messages)
     assert np.isnan(value)
-    assert (
-        "Negative `lambda_` with non-integer `alpha` is undefined. Model values will be NaN. To avoid this, set the minimum `lambda_` to a positive value."
-        in caplog.messages
-    )
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        ExpCutoffPowerLawSpectralModel(lambda_="-0.1 TeV-1", alpha=2),
+        SuperExpCutoffPowerLaw3FGLSpectralModel(ecut="-10 TeV", index_2=2),
+    ],
+)
+def test_negative_cutoff_integer_exponent(model):
+    # a negative base with an integer exponent is well defined
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        value = model(1 * u.TeV)
+    assert np.isfinite(value)
 
 
 def test_integral_bpl():

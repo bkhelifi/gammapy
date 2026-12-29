@@ -65,6 +65,21 @@ __all__ = [
 ]
 
 
+def _warn_negative_base(value, exponent, name_value, name_exponent):
+    """Warn if a cutoff power is undefined.
+
+    A negative value raised to a non-integer exponent gives a complex number,
+    so numpy returns NaN.
+    """
+    if np.any(value < 0) and not np.all(np.mod(exponent, 1) == 0):
+        warnings.warn(
+            f"Negative `{name_value}` with non-integer `{name_exponent}` is "
+            "undefined: the model values are NaN. To avoid this, set the minimum "
+            f"of `{name_value}` to a positive value.",
+            stacklevel=3,
+        )
+
+
 EBL_DATA_BUILTIN = {
     "franceschini": "$GAMMAPY_DATA/ebl/ebl_franceschini.fits.gz",
     "dominguez": "$GAMMAPY_DATA/ebl/ebl_dominguez11.fits.gz",
@@ -1569,7 +1584,7 @@ class ExpCutoffPowerLawSpectralModel(SpectralModel):
     Notes
     -----
     If ``lambda_`` is negative and ``alpha`` is not an integer, the result is
-    a complex number, so numpy will return a``NaN``.
+    a complex number, so numpy returns ``NaN``.
     Negative values of ``lambda_`` are generally not physically meaningful.
     ``lambda_`` can be kept positive by setting its ``min`` value.
 
@@ -1595,15 +1610,8 @@ class ExpCutoffPowerLawSpectralModel(SpectralModel):
     def evaluate(energy, index, amplitude, reference, lambda_, alpha):
         """Evaluate the model (static function)."""
         pwl = amplitude * (energy / reference) ** (-index)
-        invalid_cutoff = np.any(lambda_ < 0) and not np.all(np.mod(alpha, 1) == 0)
-
-        if invalid_cutoff:
-            log.warning(
-                "Negative `lambda_` with non-integer `alpha` is undefined. "
-                "Model values will be NaN. To avoid this, set the minimum "
-                "`lambda_` to a positive value."
-            )
-        with np.errstate(invalid="ignore" if invalid_cutoff else "warn"):
+        _warn_negative_base(lambda_, alpha, "lambda_", "alpha")
+        with np.errstate(invalid="ignore"):
             cutoff = np.exp(-np.power(energy * lambda_, alpha))
         return pwl * cutoff
 
@@ -1657,7 +1665,7 @@ class ExpCutoffPowerLawNormSpectralModel(SpectralModel):
     Notes
     -----
     If ``lambda_`` is negative and ``alpha`` is not an integer, the result is
-    a complex number, so numpy will return a``NaN``.
+    a complex number, so numpy returns ``NaN``.
     Negative values of ``lambda_`` are generally not physically meaningful.
     ``lambda_`` can be kept positive by setting its ``min`` value.
 
@@ -1694,15 +1702,8 @@ class ExpCutoffPowerLawNormSpectralModel(SpectralModel):
     def evaluate(energy, index, norm, reference, lambda_, alpha):
         """Evaluate the model (static function)."""
         pwl = norm * (energy / reference) ** (-index)
-        invalid_cutoff = np.any(lambda_ < 0) and not np.all(np.mod(alpha, 1) == 0)
-
-        if invalid_cutoff:
-            log.warning(
-                "Negative `lambda_` with non-integer `alpha` is undefined. "
-                "Model values will be NaN. To avoid this, set the minimum "
-                "`lambda_` to a positive value."
-            )
-        with np.errstate(invalid="ignore" if invalid_cutoff else "warn"):
+        _warn_negative_base(lambda_, alpha, "lambda_", "alpha")
+        with np.errstate(invalid="ignore"):
             cutoff = np.exp(-np.power(energy * lambda_, alpha))
 
         return pwl * cutoff
@@ -1776,6 +1777,13 @@ class SuperExpCutoffPowerLaw3FGLSpectralModel(SpectralModel):
     index_2 : `~astropy.units.Quantity`
         :math:`\Gamma_2`.
         Default is 2.
+
+    Notes
+    -----
+    If ``ecut`` is negative and ``index_2`` is not an integer, the result is
+    a complex number, so numpy returns ``NaN``.
+    Negative values of ``ecut`` are not physically meaningful.
+    ``ecut`` can be kept positive by setting its ``min`` value.
     """
 
     tag = ["SuperExpCutoffPowerLaw3FGLSpectralModel", "secpl-3fgl"]
@@ -1794,7 +1802,9 @@ class SuperExpCutoffPowerLaw3FGLSpectralModel(SpectralModel):
     def evaluate(energy, amplitude, reference, ecut, index_1, index_2):
         """Evaluate the model (static function)."""
         pwl = amplitude * (energy / reference) ** (-index_1)
-        cutoff = np.exp((reference / ecut) ** index_2 - (energy / ecut) ** index_2)
+        _warn_negative_base(ecut, index_2, "ecut", "index_2")
+        with np.errstate(invalid="ignore"):
+            cutoff = np.exp((reference / ecut) ** index_2 - (energy / ecut) ** index_2)
         return pwl * cutoff
 
 
